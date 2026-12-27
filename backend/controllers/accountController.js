@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Account = require("../models/Account");
+const Transaction = require("../models/Transaction");
 
 function accountResponse(doc) {
   return {
@@ -77,13 +78,20 @@ exports.updateAccount = async (req, res) => {
 // DELETE /accounts/:id
 exports.deleteAccount = async (req, res) => {
   try {
-    const result = await Account.deleteOne({
+    const account = await Account.findOne({
       _id: req.params.id,
       user_id: new mongoose.Types.ObjectId(req.user.id),
     });
-    if (result.deletedCount === 0) {
+    if (!account) {
       return res.status(404).json({ detail: "Account not found" });
     }
+    if (await Transaction.exists({ account_id: account._id })) {
+      return res.status(409).json({
+        detail: "This account has transactions. Move or delete them before deleting the account.",
+      });
+    }
+
+    await Account.deleteOne({ _id: account._id });
     res.status(204).send();
   } catch (error) {
     console.error("Delete account error:", error);

@@ -2,6 +2,39 @@ const mongoose = require("mongoose");
 const Transaction = require("../models/Transaction");
 const Category = require("../models/Category");
 const Alert = require("../models/Alert");
+const Budget = require("../models/Budget");
+
+const DEFAULT_ALERT_THRESHOLD_PCT = 90;
+
+// Counts the month's budgets that are at or over their alert threshold right now.
+// Worked out from current spending, so edits, deletes and new months are always reflected.
+async function countActiveAlerts(userOid, month, year, start, end) {
+  const budgets = await Budget.find({ user_id: userOid, month, year });
+  if (budgets.length === 0) return 0;
+
+  const [spending, alerts] = await Promise.all([
+    Transaction.aggregate([
+      {
+        $match: {
+          user_id: userOid,
+          type: "expense",
+          category_id: { $in: budgets.map((b) => b.category_id) },
+          date: { $gte: start, $lt: end },
+        },
+      },
+      { $group: { _id: "$category_id", total: { $sum: "$amount" } } },
+    ]),
+    Alert.find({ budget_id: { $in: budgets.map((b) => b._id) } }),
+  ]);
+  const spentByCategory = new Map(spending.map((s) => [s._id.toString(), s.total]));
+  const thresholdByBudget = new Map(alerts.map((a) => [a.budget_id.toString(), a.threshold_pct]));
+
+  return budgets.filter((b) => {
+    const spent = spentByCategory.get(b.category_id.toString()) || 0;
+    const threshold = thresholdByBudget.get(b._id.toString()) || DEFAULT_ALERT_THRESHOLD_PCT;
+    return spent > 0 && spent >= (b.limit_amount * threshold) / 100;
+  }).length;
+}
 
 // GET /dashboard/summary
 exports.getSummary = async (req, res) => {
@@ -26,10 +59,7 @@ exports.getSummary = async (req, res) => {
     ]);
     const totalExpense = expenseAgg.length > 0 ? Math.round(expenseAgg[0].total * 100) / 100 : 0;
 
-    const alerts = await Alert.find({
-      user_id: userOid,
-      triggered_at: { $ne: null },
-    });
+    const activeAlerts = await countActiveAlerts(userOid, m, y, start, end);
 
     res.json({
       month: m,
@@ -37,7 +67,7 @@ exports.getSummary = async (req, res) => {
       total_income: totalIncome,
       total_expense: totalExpense,
       net_balance: Math.round((totalIncome - totalExpense) * 100) / 100,
-      active_alerts: alerts.length,
+      active_alerts: activeAlerts,
     });
   } catch (error) {
     console.error("Dashboard summary error:", error);

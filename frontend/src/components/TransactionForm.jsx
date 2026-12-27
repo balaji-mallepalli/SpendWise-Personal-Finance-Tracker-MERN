@@ -2,15 +2,14 @@ import { useState, useEffect } from 'react';
 import { getAccounts } from '../services/accountService';
 import { getCategories } from '../services/categoryService';
 import AlertBanner from './AlertBanner';
+import { toDateTimeLocal } from '../lib/date';
 
 export default function TransactionForm({ initialData = null, onSubmit, onCancel }) {
   const [type, setType] = useState(initialData?.type || 'expense');
   const [amount, setAmount] = useState(initialData?.amount || '');
   const [accountId, setAccountId] = useState(initialData?.account_id || '');
   const [categoryId, setCategoryId] = useState(initialData?.category_id || '');
-  const [date, setDate] = useState(
-    initialData?.date ? new Date(initialData.date).toISOString().slice(0, 16) : new Date().toISOString().slice(0, 16)
-  );
+  const [date, setDate] = useState(toDateTimeLocal(initialData?.date));
   const [description, setDescription] = useState(initialData?.description || '');
 
   const [accounts, setAccounts] = useState([]);

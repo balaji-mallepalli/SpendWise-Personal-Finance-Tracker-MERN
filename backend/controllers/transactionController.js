@@ -186,6 +186,22 @@ exports.updateTransaction = async (req, res) => {
       return res.status(404).json({ detail: "Transaction not found" });
     }
 
+    // Moving to another account: it must exist and belong to this user
+    const accountChanged =
+      req.body.account_id != null && String(req.body.account_id) !== txn.account_id.toString();
+    if (accountChanged) {
+      const newAccount = await Account.findOne({
+        _id: String(req.body.account_id),
+        user_id: new mongoose.Types.ObjectId(req.user.id),
+      });
+      if (!newAccount) {
+        return res.status(404).json({ detail: "Account not found" });
+      }
+    }
+
+    const oldAccountId = txn.account_id;
+    const oldChange = txn.type === "income" ? txn.amount : -txn.amount;
+
     const updateData = {};
     if (req.body.account_id != null) updateData.account_id = new mongoose.Types.ObjectId(req.body.account_id);
     if (req.body.category_id != null) updateData.category_id = new mongoose.Types.ObjectId(req.body.category_id);
@@ -194,25 +210,29 @@ exports.updateTransaction = async (req, res) => {
     if (req.body.description != null) updateData.description = req.body.description;
     if (req.body.date != null) updateData.date = new Date(req.body.date);
 
-    if (updateData.amount != null || updateData.type != null) {
-      const oldChange = txn.type === "income" ? txn.amount : -txn.amount;
-      const newAmount = updateData.amount != null ? updateData.amount : txn.amount;
-      const newType = updateData.type != null ? updateData.type : txn.type;
-      const newChange = newType === "income" ? newAmount : -newAmount;
-      const diff = newChange - oldChange;
-      const targetAccount = updateData.account_id || txn.account_id;
+    // Save first so an invalid update is rejected before any balance changes
+    txn.set(updateData);
+    await txn.save();
+
+    const newChange = txn.type === "income" ? txn.amount : -txn.amount;
+    if (accountChanged) {
+      // Undo the transaction on the old account, apply it in full to the new one
       await Account.updateOne(
-        { _id: targetAccount },
-        { $inc: { balance: Math.round(diff * 100) / 100 } }
+        { _id: oldAccountId },
+        { $inc: { balance: Math.round(-oldChange * 100) / 100 } }
+      );
+      await Account.updateOne(
+        { _id: txn.account_id },
+        { $inc: { balance: Math.round(newChange * 100) / 100 } }
+      );
+    } else if (newChange !== oldChange) {
+      await Account.updateOne(
+        { _id: txn.account_id },
+        { $inc: { balance: Math.round((newChange - oldChange) * 100) / 100 } }
       );
     }
 
-    if (Object.keys(updateData).length > 0) {
-      await Transaction.updateOne({ _id: req.params.id }, { $set: updateData });
-    }
-
-    const updated = await Transaction.findById(req.params.id);
-    res.json(txnResponse(updated));
+    res.json(txnResponse(txn));
   } catch (error) {
     console.error("Update transaction error:", error);
     res.status(500).json({ detail: "Server error" });

@@ -48,12 +48,12 @@ export default function Accounts() {
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm("Cannot delete accounts with associated transactions. Force delete?")) {
+    if (window.confirm("Delete this account?")) {
       try {
         await deleteAccount(id);
         fetchAccounts();
       } catch (err) {
-        alert("Failed to delete account");
+        alert(err.response?.data?.detail || "Failed to delete account");
       }
     }
   };

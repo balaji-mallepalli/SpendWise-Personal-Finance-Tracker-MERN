@@ -70,9 +70,14 @@ async function migrateCategoryColors() {
 // ── Start Server ────────────────────────────────────────
 const PORT = process.env.PORT || 5000;
 
-connectDB().then(async () => {
-  await migrateCategoryColors();
-  app.listen(PORT, () => {
-    console.log(`🚀 SpendWise API running on port ${PORT}`);
+// Only connect and listen when run directly, so tests can import the app
+if (require.main === module) {
+  connectDB().then(async () => {
+    await migrateCategoryColors();
+    app.listen(PORT, () => {
+      console.log(`🚀 SpendWise API running on port ${PORT}`);
+    });
   });
-});
+}
+
+module.exports = app;
