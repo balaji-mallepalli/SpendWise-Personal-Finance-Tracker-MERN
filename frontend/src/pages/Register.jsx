@@ -42,7 +42,7 @@ export default function Register() {
     } catch (err) {
       setError(err.response?.data?.detail || "Failed to register");
     } finally {
-      setLoading(true); // Keep loading true while navigating
+      setLoading(false);
     }
   };
 

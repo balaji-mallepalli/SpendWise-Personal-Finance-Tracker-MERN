@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Category = require("../models/Category");
+const Transaction = require("../models/Transaction");
+const Budget = require("../models/Budget");
 
 function categoryResponse(doc) {
   return {
@@ -92,6 +94,15 @@ exports.deleteCategory = async (req, res) => {
     }
     if (category.user_id.toString() !== req.user.id) {
       return res.status(403).json({ detail: "Cannot delete this category" });
+    }
+    const [usedByTransaction, usedByBudget] = await Promise.all([
+      Transaction.exists({ category_id: category._id }),
+      Budget.exists({ category_id: category._id }),
+    ]);
+    if (usedByTransaction || usedByBudget) {
+      return res.status(409).json({
+        detail: "This category is used by transactions or budgets. Change or delete them first.",
+      });
     }
 
     await Category.deleteOne({ _id: req.params.id });

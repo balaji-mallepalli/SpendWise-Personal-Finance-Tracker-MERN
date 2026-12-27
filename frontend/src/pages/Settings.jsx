@@ -49,7 +49,7 @@ export default function Settings() {
         await deleteCategory(id);
         fetchCategories();
       } catch (err) {
-        alert("Cannot delete category in use");
+        alert(err.response?.data?.detail || "Failed to delete category");
       }
     }
   };

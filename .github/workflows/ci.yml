@@ -25,6 +25,8 @@ jobs:
         node-version: '20'
     - name: Install dependencies
       run: npm install
+    - name: Run Backend Tests
+      run: npm test
     - name: Verify Backend Start
       env:
         MONGODB_URL: mongodb://localhost:27017
