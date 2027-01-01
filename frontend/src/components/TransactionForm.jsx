@@ -1,7 +1,11 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { getAccounts } from '../services/accountService';
 import { getCategories } from '../services/categoryService';
 import AlertBanner from './AlertBanner';
+import Modal from './Modal';
+import { Button } from './ui/button';
+import { formatMoney } from '../lib/format';
 import { toDateTimeLocal } from '../lib/date';
 
 export default function TransactionForm({ initialData = null, onSubmit, onCancel }) {
@@ -28,8 +32,8 @@ export default function TransactionForm({ initialData = null, onSubmit, onCancel
           if (accRes.data.length > 0) setAccountId(accRes.data[0].id);
           if (catRes.data.length > 0) setCategoryId(catRes.data[0].id);
         }
-      } catch (err) {
-        setError('Failed to load form options');
+      } catch {
+        setError('Could not load your accounts and categories');
       } finally {
         setLoading(false);
       }
@@ -74,98 +78,86 @@ export default function TransactionForm({ initialData = null, onSubmit, onCancel
     try {
       await onSubmit(data);
     } catch (err) {
-      setError(err.response?.data?.detail || 'An error occurred');
+      setError(err.response?.data?.detail || 'Could not save the transaction');
       setSubmitting(false);
     }
   };
 
+  const title = initialData ? 'Edit transaction' : 'Add transaction';
+
+  if (!loading && !error && accounts.length === 0) {
+    return (
+      <Modal title={title} onClose={onCancel}>
+        <p className="text-sm text-muted-foreground">
+          Every transaction belongs to an account, like a bank account or cash. Add one first.
+        </p>
+        <Button asChild className="mt-6 w-full"><Link to="/accounts">Go to accounts</Link></Button>
+      </Modal>
+    );
+  }
+
   return (
-    <div className="modal-overlay">
-      <div className="modal-content">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-          <h3 style={{ fontSize: '1.25rem', fontWeight: 600 }}>{initialData ? 'Edit Transaction' : 'New Transaction'}</h3>
-          <button onClick={onCancel} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '1.2rem', cursor: 'pointer' }}>✕</button>
-        </div>
+    <Modal title={title} onClose={onCancel}>
+      {error && <AlertBanner message={error} type="danger" />}
+      {loading ? (
+        <p className="text-sm text-muted-foreground">Loading</p>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div role="group" aria-label="Type" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+            {['expense', 'income'].map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={type === option}
+                onClick={() => setType(option)}
+                className={`h-8 rounded-md text-sm capitalize transition-colors duration-150 ${
+                  type === option ? 'bg-card font-medium' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
 
-        {error && <AlertBanner message={error} type="danger" />}
-        {loading ? (
-          <p>Loading...</p>
-        ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            
-            <div style={{ display: 'flex', gap: '1rem' }}>
-              <div style={{ flex: 1 }}>
-                <label>Type</label>
-                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem' }}>
-                  <button 
-                    type="button" 
-                    onClick={() => setType('expense')}
-                    className="btn"
-                    style={{ 
-                      flex: 1,
-                      background: type === 'expense' ? 'var(--foreground)' : 'var(--secondary)',
-                      color: type === 'expense' ? 'var(--background)' : 'var(--foreground)',
-                      border: `1px solid ${type === 'expense' ? 'var(--foreground)' : 'var(--border)'}`,
-                    }}
-                  >
-                    Expense
-                  </button>
-                  <button 
-                    type="button" 
-                    onClick={() => setType('income')}
-                    className="btn"
-                    style={{ 
-                      flex: 1,
-                      background: type === 'income' ? 'var(--foreground)' : 'var(--secondary)',
-                      color: type === 'income' ? 'var(--background)' : 'var(--foreground)',
-                      border: `1px solid ${type === 'income' ? 'var(--foreground)' : 'var(--border)'}`,
-                    }}
-                  >
-                    Income
-                  </button>
-                </div>
-              </div>
-              <div style={{ flex: 1 }}>
-                <label htmlFor="amount">Amount (₹)</label>
-                <input id="amount" type="number" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
-              </div>
-            </div>
+          <div>
+            <label htmlFor="amount">Amount (₹)</label>
+            <input id="amount" type="number" inputMode="decimal" min="0.01" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </div>
 
-            <div>
-              <label htmlFor="account">Account</label>
-              <select id="account" required value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                {accounts.map(acc => (
-                  <option key={acc.id} value={acc.id}>{acc.name} (₹{acc.balance})</option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <label htmlFor="account">Account</label>
+            <select id="account" required value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {accounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>{acc.name} ({formatMoney(acc.balance)})</option>
+              ))}
+            </select>
+          </div>
 
-            <div>
-              <label htmlFor="category">Category</label>
-              <select id="category" required value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                {filteredCategories.map(cat => (
-                  <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <label htmlFor="category">Category</label>
+            <select id="category" required value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              {filteredCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>{cat.name}</option>
+              ))}
+            </select>
+          </div>
 
-            <div>
-              <label htmlFor="date">Date</label>
-              <input id="date" type="datetime-local" required value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
+          <div>
+            <label htmlFor="date">Date and time</label>
+            <input id="date" type="datetime-local" required value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
 
-            <div>
-              <label htmlFor="description">Description (Optional)</label>
-              <input id="description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What was this for?" />
-            </div>
+          <div>
+            <label htmlFor="description">Description (optional)</label>
+            <input id="description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} />
+          </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1rem' }}>
-              <button type="button" onClick={onCancel} className="btn btn-secondary">Cancel</button>
-              <button type="submit" disabled={submitting} className="btn btn-primary">{initialData ? 'Update' : 'Save'} Transaction</button>
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
+            <Button type="submit" disabled={submitting}>{initialData ? 'Save changes' : 'Add transaction'}</Button>
+          </div>
+        </form>
+      )}
+    </Modal>
   );
 }

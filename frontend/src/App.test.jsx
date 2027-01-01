@@ -34,14 +34,14 @@ describe('Frontend Tests Minimum 10', () => {
   test('renders AlertBanner correctly with warning type', () => {
     render(<AlertBanner message="Test Alert" type="warning" />);
     expect(screen.getByText('Test Alert')).toBeInTheDocument();
-    expect(screen.getByText('⚠️')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
   // 2. Alert Banner Danger
   test('renders AlertBanner correctly with danger type', () => {
     render(<AlertBanner message="Error Alert" type="danger" />);
     expect(screen.getByText('Error Alert')).toBeInTheDocument();
-    expect(screen.getByText('🚨')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
   // 3. Summary Card Values
@@ -60,7 +60,7 @@ describe('Frontend Tests Minimum 10', () => {
     };
     render(<BudgetProgressBar budget={budget} />);
     expect(screen.getByText('Food')).toBeInTheDocument();
-    expect(screen.getByText('50.0% used')).toBeInTheDocument();
+    expect(screen.getByText('50% used')).toBeInTheDocument();
   });
 
   // 5. Budget Progress Bar (Warning)
@@ -70,7 +70,7 @@ describe('Frontend Tests Minimum 10', () => {
       limit_amount: 1000, spent_amount: 950, percentage: 95, exceeded: false
     };
     render(<BudgetProgressBar budget={budget} />);
-    expect(screen.getByText('Nearing Limit')).toBeInTheDocument();
+    expect(screen.getByText('Close to limit, ₹50.00 left')).toBeInTheDocument();
   });
 
   // 6. Budget Progress Bar (Exceeded)
@@ -80,7 +80,7 @@ describe('Frontend Tests Minimum 10', () => {
       limit_amount: 1000, spent_amount: 1500, percentage: 150, exceeded: true
     };
     render(<BudgetProgressBar budget={budget} />);
-    expect(screen.getByText('Budget Exceeded!')).toBeInTheDocument();
+    expect(screen.getByText('Over by ₹500.00')).toBeInTheDocument();
   });
 
   // 7. Login Form Inputs
@@ -123,6 +123,6 @@ describe('Frontend Tests Minimum 10', () => {
   test('Dashboard shows loading when context is uninitialized', () => {
     // If not logged in, ProtectedRoute overrides. Test that we redirect or show loading.
     renderWithRouter(<Login />); // Rendering something inside router to check environment is alive
-    expect(screen.getByText('Welcome back')).toBeInTheDocument();
+    expect(screen.getByText('Sign in to SpendWise')).toBeInTheDocument();
   });
 });

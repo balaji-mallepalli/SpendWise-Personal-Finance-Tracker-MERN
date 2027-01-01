@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -5,14 +6,14 @@ import ProtectedRoute from './components/ProtectedRoute';
 
 import Login from './pages/Login';
 import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
 import Budgets from './pages/Budgets';
 import Accounts from './pages/Accounts';
 import Settings from './pages/Settings';
-import { HeroSection } from './components/ui/hero-section-1';
+import Landing from './pages/Landing';
 
-import './index.css';
+// Loaded on demand: the chart library is the largest part of the app
+const Dashboard = lazy(() => import('./pages/Dashboard'));
 
 function App() {
   return (
@@ -20,12 +21,12 @@ function App() {
       <Router>
         <AuthProvider>
           <Routes>
-            <Route path="/" element={<HeroSection />} />
+            <Route path="/" element={<Landing />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             
             <Route path="/dashboard" element={
-              <ProtectedRoute><Dashboard /></ProtectedRoute>
+              <ProtectedRoute><Suspense fallback={null}><Dashboard /></Suspense></ProtectedRoute>
             } />
             <Route path="/transactions" element={
               <ProtectedRoute><Transactions /></ProtectedRoute>

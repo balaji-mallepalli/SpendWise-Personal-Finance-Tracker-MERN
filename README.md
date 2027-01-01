@@ -61,8 +61,8 @@ SpendWise is a **production-grade personal finance tracker** built as a Full Sta
 
 ### 📊 Dashboard Analytics
 - Total Income / Expenses / Net Balance cards
-- Category-wise Pie Chart breakdown
-- Daily spending trend Line Chart
+- Spending by category, ranked with each share
+- Daily spending chart for the last 30 days
 - Real-time data aggregation
 
 </td>
@@ -89,9 +89,9 @@ SpendWise is a **production-grade personal finance tracker** built as a Full Sta
 <td width="50%">
 
 ### 🎨 Premium UI/UX
-- Monochrome glassmorphism design
+- Neutral design where color only marks income, budgets near their limit and overspending
 - Dark / Light theme toggle
-- Smooth micro-animations
+- Works on phones, with keyboard and reduced-motion support
 - Fully responsive layout
 
 </td>

@@ -1,24 +1,37 @@
 import { useState, useEffect } from 'react';
-import Navbar from '../components/Navbar';
+import { Download, Plus } from 'lucide-react';
+import AlertBanner from '../components/AlertBanner';
+import EmptyState from '../components/EmptyState';
+import Ledger from '../components/Ledger';
+import Page from '../components/Page';
 import TransactionForm from '../components/TransactionForm';
-import { getTransactions, createTransaction, updateTransaction, deleteTransaction, exportTransactions } from '../services/transactionService';
+import { Button } from '../components/ui/button';
+import { getAccounts } from '../services/accountService';
 import { getCategories } from '../services/categoryService';
-import { Plus } from 'lucide-react';
+import { getTransactions, createTransaction, updateTransaction, deleteTransaction, exportTransactions } from '../services/transactionService';
+
+const byId = (items) => Object.fromEntries(items.map((item) => [item.id, item]));
 
 export default function Transactions() {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTxn, setEditingTxn] = useState(null);
-  const [categoryMap, setCategoryMap] = useState({});
 
   const fetchTransactions = async () => {
-    setLoading(true);
     try {
-      const res = await getTransactions();
-      setTransactions(res.data);
-    } catch (error) {
-      console.error("Failed to load transactions", error);
+      const [txns, categories, accounts] = await Promise.all([getTransactions(), getCategories(), getAccounts()]);
+      const categoryById = byId(categories.data);
+      const accountById = byId(accounts.data);
+      setTransactions(txns.data.map((txn) => ({
+        ...txn,
+        category: categoryById[txn.category_id],
+        account: accountById[txn.account_id],
+      })));
+    } catch (err) {
+      console.error('Failed to load transactions', err);
+      setError('Could not load your transactions. Refresh the page to try again.');
     } finally {
       setLoading(false);
     }
@@ -26,19 +39,7 @@ export default function Transactions() {
 
   useEffect(() => {
     fetchTransactions();
-    fetchCategories();
   }, []);
-
-  const fetchCategories = async () => {
-    try {
-      const res = await getCategories();
-      const map = {};
-      res.data.forEach(cat => { map[cat.id] = cat.name; });
-      setCategoryMap(map);
-    } catch (error) {
-      console.error("Failed to load categories", error);
-    }
-  };
 
   const handleExport = async () => {
     try {
@@ -49,10 +50,17 @@ export default function Transactions() {
       link.setAttribute('download', 'transactions.csv');
       document.body.appendChild(link);
       link.click();
-      link.parentNode.removeChild(link);
-    } catch (e) {
-      console.error("Export failed", e);
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Export failed', err);
+      setError('Could not export your transactions');
     }
+  };
+
+  const openForm = (txn = null) => {
+    setEditingTxn(txn);
+    setIsModalOpen(true);
   };
 
   const handleSave = async (data) => {
@@ -62,98 +70,50 @@ export default function Transactions() {
       await createTransaction(data);
     }
     setIsModalOpen(false);
-    setEditingTxn(null);
     fetchTransactions();
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm("Are you sure you want to delete this transaction?")) {
+    if (!window.confirm('Delete this transaction?')) return;
+    try {
       await deleteTransaction(id);
       fetchTransactions();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Could not delete the transaction');
     }
   };
 
-  return (
-    <div className="app-layout">
-      <Navbar />
-      <main className="main-content stagger">
-        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }} className="animate-fade-in-up">
-          <div>
-            <h2 style={{ fontSize: '1.75rem', fontWeight: 700 }}>Transactions</h2>
-            <p style={{ color: 'var(--text-secondary)' }}>Manage your income and expenses.</p>
-          </div>
-          <div style={{ display: 'flex', gap: '1rem' }}>
-            <button onClick={handleExport} className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <img src="/export-icon.png" alt="Export" className="dark-invert" style={{ width: 18, height: 18 }} />
-              Export CSV
-            </button>
-            <button onClick={() => { setEditingTxn(null); setIsModalOpen(true); }} className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Plus size={18} />
-              New Transaction
-            </button>
-          </div>
-        </header>
+  const addButton = (
+    <Button type="button" onClick={() => openForm()}>
+      <Plus size={16} strokeWidth={1.5} /> Add transaction
+    </Button>
+  );
 
-        <div className="glass animate-fade-in-up" style={{ overflowX: 'auto' }}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Category</th>
-                <th>Amount</th>
-                <th>Description</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={6} style={{ textAlign: 'center' }}>Loading...</td></tr>
-              ) : transactions.length === 0 ? (
-                <tr><td colSpan={6} style={{ textAlign: 'center' }}>No transactions found</td></tr>
-              ) : (
-                transactions.map(txn => (
-                  <tr key={txn.id}>
-                    <td>{new Date(txn.date).toLocaleDateString()}</td>
-                    <td>
-                        <span className={txn.type === 'income' ? 'badge-income' : 'badge-expense'}>
-                          {txn.type}
-                        </span>
-                    </td>
-                    <td style={{ textTransform: 'capitalize' }}>{categoryMap[txn.category_id] || '-'}</td>
-                    <td style={{ fontWeight: 600, color: txn.type === 'income' ? 'var(--color-income)' : 'var(--text-primary)' }}>
-                      ₹{txn.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td>{txn.description || '-'}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button 
-                        onClick={() => { setEditingTxn(txn); setIsModalOpen(true); }}
-                        style={{ background: 'none', border: 'none', color: 'var(--color-primary-light)', cursor: 'pointer', marginRight: '1rem' }}
-                      >
-                        Edit
-                      </button>
-                      <button 
-                        onClick={() => handleDelete(txn.id)}
-                        style={{ background: 'none', border: 'none', color: 'var(--color-expense)', cursor: 'pointer' }}
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </main>
+  return (
+    <Page
+      title="Transactions"
+      description="Everything you have earned and spent, by day"
+      actions={transactions.length > 0 && (
+        <>
+          <Button type="button" variant="secondary" onClick={handleExport}>
+            <Download size={16} strokeWidth={1.5} /> Export CSV
+          </Button>
+          {addButton}
+        </>
+      )}
+    >
+      {error && <AlertBanner message={error} type="danger" onClose={() => setError('')} />}
+      {loading ? (
+        <p className="text-sm text-muted-foreground">Loading</p>
+      ) : transactions.length === 0 ? (
+        <EmptyState title="No transactions yet">{addButton}</EmptyState>
+      ) : (
+        <Ledger transactions={transactions} onEdit={openForm} onDelete={handleDelete} />
+      )}
 
       {isModalOpen && (
-        <TransactionForm 
-          initialData={editingTxn} 
-          onSubmit={handleSave} 
-          onCancel={() => setIsModalOpen(false)} 
-        />
+        <TransactionForm initialData={editingTxn} onSubmit={handleSave} onCancel={() => setIsModalOpen(false)} />
       )}
-    </div>
+    </Page>
   );
 }
