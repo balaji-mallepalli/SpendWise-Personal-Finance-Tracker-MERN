@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AlertBanner from "../components/AlertBanner";
+import GoogleSignIn from "../components/GoogleSignIn";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,7 +23,7 @@ export default function Register() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
 
@@ -41,6 +42,19 @@ export default function Register() {
       navigate("/dashboard");
     } catch (err) {
       setError(err.response?.data?.detail || "Failed to register");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogle = async (credential) => {
+    setError("");
+    setLoading(true);
+    try {
+      await loginWithGoogle(credential);
+      navigate("/dashboard");
+    } catch (err) {
+      setError(err.response?.data?.detail || "Google sign-in failed");
     } finally {
       setLoading(false);
     }
@@ -67,7 +81,9 @@ export default function Register() {
           </CardHeader>
           <CardContent className="space-y-6 px-8">
             {error && <AlertBanner message={error} type="danger" />}
-            
+
+            <GoogleSignIn text="signup_with" onCredential={handleGoogle} onError={setError} divider="or sign up with email" />
+
             <form onSubmit={handleSubmit} className="space-y-6">
 
 

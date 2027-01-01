@@ -24,9 +24,7 @@ export function AuthProvider({ children }) {
     }
   }, [token]);
 
-  const login = async (email, password) => {
-    const res = await api.post('/auth/login', { email, password });
-    const { access_token, user: userData } = res.data;
+  const startSession = ({ access_token, user: userData }) => {
     localStorage.setItem('token', access_token);
     api.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
     setToken(access_token);
@@ -34,14 +32,24 @@ export function AuthProvider({ children }) {
     return userData;
   };
 
+  const login = async (email, password) => {
+    const res = await api.post('/auth/login', { email, password });
+    return startSession(res.data);
+  };
+
+  const loginWithGoogle = async (credential) => {
+    const res = await api.post('/auth/google', { credential });
+    return startSession(res.data);
+  };
+
+  const connectGoogle = async (credential) => {
+    const res = await api.post('/auth/google/connect', { credential });
+    setUser(res.data);
+  };
+
   const register = async (name, email, password) => {
     const res = await api.post('/auth/register', { name, email, password });
-    const { access_token, user: userData } = res.data;
-    localStorage.setItem('token', access_token);
-    api.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
-    setToken(access_token);
-    setUser(userData);
-    return userData;
+    return startSession(res.data);
   };
 
   const logout = () => {
@@ -52,7 +60,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, loginWithGoogle, connectGoogle, register, logout }}>
       {children}
     </AuthContext.Provider>
   );
