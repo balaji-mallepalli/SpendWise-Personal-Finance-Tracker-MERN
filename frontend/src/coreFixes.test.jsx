@@ -30,7 +30,7 @@ test('saving an unchanged transaction keeps its date', async () => {
     date: '2026-12-27T10:00:00.000Z', description: '',
   };
   render(<TransactionForm initialData={txn} onSubmit={onSubmit} onCancel={() => {}} />);
-  fireEvent.click(await screen.findByRole('button', { name: /Update Transaction/i }));
+  fireEvent.click(await screen.findByRole('button', { name: /Save changes/i }));
   await waitFor(() => expect(onSubmit).toHaveBeenCalled());
   expect(onSubmit.mock.calls[0][0].date).toBe(txn.date);
 });

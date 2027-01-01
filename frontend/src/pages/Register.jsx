@@ -1,169 +1,85 @@
-import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
-import AlertBanner from "../components/AlertBanner";
-import GoogleSignIn from "../components/GoogleSignIn";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Eye, EyeOff } from "lucide-react";
-import { useTheme } from "../context/ThemeContext";
+import { useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import AlertBanner from '../components/AlertBanner';
+import AuthLayout from '../components/AuthLayout';
+import GoogleSignIn from '../components/GoogleSignIn';
+import PasswordInput from '../components/PasswordInput';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
 
 export default function Register() {
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const { register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
-  const { resolvedTheme } = useTheme();
 
-  const handleSubmit = async (e) => {
+  const signUp = async (attempt, fallbackMessage) => {
+    setError('');
+    setLoading(true);
+    try {
+      await attempt();
+      navigate('/dashboard');
+    } catch (err) {
+      setError(err.response?.data?.detail || fallbackMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = (e) => {
     e.preventDefault();
-    setError("");
-
     if (password.length < 6) {
-      return setError("Password must be at least 6 characters");
+      return setError('Password must be at least 6 characters');
     }
-
-    setLoading(true);
-    try {
-      const fullName = `${firstName} ${lastName}`.trim();
-      await register(fullName, email, password);
-      navigate("/dashboard");
-    } catch (err) {
-      setError(err.response?.data?.detail || "Failed to register");
-    } finally {
-      setLoading(false);
-    }
+    signUp(
+      () => register(`${firstName} ${lastName}`.trim(), email, password),
+      'Could not create the account. Try again in a moment.'
+    );
   };
-
-  const handleGoogle = async (credential) => {
-    setError("");
-    setLoading(true);
-    try {
-      await loginWithGoogle(credential);
-      navigate("/dashboard");
-    } catch (err) {
-      setError(err.response?.data?.detail || "Google sign-in failed");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const logoSrc = resolvedTheme === "dark" ? "/logo-dark.png" : "/logo-light.png";
+  const handleGoogle = (credential) => signUp(() => loginWithGoogle(credential), 'Google sign-in failed');
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background p-4">
-      <div className="w-full max-w-md animate-fade-in-up">
-        <Card className="border shadow-lg pb-0">
-          <CardHeader className="flex flex-col items-center space-y-1.5 pb-4 pt-6">
-            <Link to="/" className="inline-block transition-transform hover:scale-105 active:scale-95">
-              <img src={logoSrc} alt="SpendWise Logo" className="w-12 h-12 dark-invert" />
-            </Link>
-            <div className="space-y-0.5 flex flex-col items-center">
-              <h2 className="text-2xl font-semibold text-foreground">
-                Create an account
-              </h2>
-              <p className="text-muted-foreground">
-                Welcome! Create an account to get started.
-              </p>
+    <AuthLayout title="Create your account" description="Start recording what you earn and spend">
+      {error && <AlertBanner message={error} type="danger" />}
+
+      <div className="space-y-6">
+        <GoogleSignIn text="signup_with" onCredential={handleGoogle} onError={setError} divider="or sign up with email" />
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="firstName">First name</label>
+              <Input id="firstName" autoComplete="given-name" required value={firstName} onChange={(e) => setFirstName(e.target.value)} />
             </div>
-          </CardHeader>
-          <CardContent className="space-y-6 px-8">
-            {error && <AlertBanner message={error} type="danger" />}
+            <div>
+              <label htmlFor="lastName">Last name</label>
+              <Input id="lastName" autoComplete="family-name" required value={lastName} onChange={(e) => setLastName(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="email">Email</label>
+            <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="password">Password</label>
+            <PasswordInput id="password" autoComplete="new-password" aria-describedby="password-hint" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <p id="password-hint" className="mt-2 text-[13px] text-muted-foreground">At least 6 characters</p>
+          </div>
+          <Button type="submit" disabled={loading} className="w-full">
+            {loading ? 'Creating account' : 'Create free account'}
+          </Button>
+        </form>
 
-            <GoogleSignIn text="signup_with" onCredential={handleGoogle} onError={setError} divider="or sign up with email" />
-
-            <form onSubmit={handleSubmit} className="space-y-6">
-
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="firstName">First name</Label>
-                  <Input 
-                    id="firstName" 
-                    required 
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="lastName">Last name</Label>
-                  <Input 
-                    id="lastName" 
-                    required 
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="email">Email address</Label>
-                <Input 
-                  id="email" 
-                  type="email" 
-                  required 
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    className="pr-10"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-0 top-0 h-full px-3 text-muted-foreground hover:bg-transparent"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </Button>
-                </div>
-                <p className="text-[10px] text-muted-foreground">Min. 6 characters</p>
-              </div>
-
-
-
-              <Button type="submit" disabled={loading} className="w-full bg-primary text-primary-foreground">
-                {loading ? "Creating account..." : "Create free account"}
-              </Button>
-            </form>
-          </CardContent>
-          <CardFooter className="flex justify-center border-t !py-4">
-            <p className="text-center text-sm text-muted-foreground">
-              Already have an account?{" "}
-              <Link to="/login" className="text-primary hover:underline">
-                Sign in
-              </Link>
-            </p>
-          </CardFooter>
-        </Card>
+        <p className="text-center text-sm text-muted-foreground">
+          Already have an account?{' '}
+          <Link to="/login" className="font-medium text-foreground underline underline-offset-4">Sign in</Link>
+        </p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }
