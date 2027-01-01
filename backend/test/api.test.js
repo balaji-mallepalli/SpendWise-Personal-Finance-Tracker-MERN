@@ -1,11 +1,16 @@
 // API tests. They need a running MongoDB: set TEST_MONGODB_URL, or have one on localhost:27017.
 // Each run uses its own throwaway database and never reads MONGODB_URL from .env.
 process.env.SECRET_KEY = "test_secret_key";
+process.env.GOOGLE_CLIENT_ID = "test-client-id";
 
-const { test, before, after, beforeEach } = require("node:test");
+const { test, before, after, beforeEach, mock } = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const jwt = require("jsonwebtoken");
+const { OAuth2Client } = require("google-auth-library");
 const mongoose = require("mongoose");
 const app = require("../server");
+const User = require("../models/User");
 
 const TEST_MONGODB_URL = process.env.TEST_MONGODB_URL || "mongodb://127.0.0.1:27017";
 
@@ -94,6 +99,31 @@ beforeEach(async () => {
 
 test("requests without a token are rejected", async () => {
   assert.equal((await request("GET", "/accounts/")).status, 401);
+});
+
+test("older accounts with capitals or spaces in the email can still sign in", async () => {
+  const register = (email) =>
+    request("POST", "/auth/register", { body: { name: "Old User", email, password: "password123" } });
+  const login = (email) => request("POST", "/auth/login", { body: { email, password: "password123" } });
+
+  const created = await register("old.user@example.com");
+  assert.equal(created.status, 201);
+  // Write past the schema, which would lowercase the email
+  await User.collection.updateOne(
+    { email: "old.user@example.com" },
+    { $set: { email: " Old.User@Example.com " } }
+  );
+
+  for (const email of ["old.user@example.com", "Old.User@Example.com", " OLD.USER@example.com "]) {
+    const res = await login(email);
+    assert.equal(res.status, 200, email);
+    assert.equal(res.body.user.id, created.body.user.id);
+  }
+  assert.equal((await login("oldXuser@example.com")).status, 401);
+  assert.equal((await register("old.user@example.com")).status, 400);
+
+  const google = await googleLogin(googleToken({ sub: "google-old", email: "old.user@example.com" }));
+  assert.equal(google.status, 409);
 });
 
 // ── Transactions and balances ───────────────────────────
@@ -252,4 +282,99 @@ test("another user's account cannot be deleted", async () => {
   const theirs = await other.addAccount("Theirs", 1000);
   assert.equal((await user.call("DELETE", `/accounts/${theirs.id}`)).status, 404);
   assert.equal(await other.balance(theirs.id), 1000);
+});
+
+// ── Google sign-in ──────────────────────────────────────
+
+// Stand in for Google's signing keys, so the real token checks run without the network
+const googleKeys = crypto.generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: "spki", format: "pem" },
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+});
+mock.method(OAuth2Client.prototype, "getFederatedSignonCertsAsync", async () => ({
+  certs: { "test-key": googleKeys.publicKey },
+  format: "PEM",
+}));
+
+function googleToken(claims = {}, { audience = "test-client-id", expiresIn = "1h", key = googleKeys.privateKey } = {}) {
+  const payload = { sub: "google-1", email: "Google.User@gmail.com", email_verified: true, name: "Google User", ...claims };
+  return jwt.sign(payload, key, {
+    algorithm: "RS256", keyid: "test-key", issuer: "https://accounts.google.com", audience, expiresIn,
+  });
+}
+const googleLogin = (credential) => request("POST", "/auth/google", { body: { credential } });
+
+test("Google sign-in creates an account once, then signs in to it", async () => {
+  const first = await googleLogin(googleToken());
+  assert.equal(first.status, 201);
+  assert.equal(first.body.user.email, "google.user@gmail.com");
+  assert.equal(first.body.user.google_connected, true);
+
+  // Matched by Google ID, so it still works after the Google email changes
+  const again = await googleLogin(googleToken({ email: "renamed@gmail.com" }));
+  assert.equal(again.status, 200);
+  assert.equal(again.body.user.id, first.body.user.id);
+
+  const me = await request("GET", "/auth/me", { token: again.body.access_token });
+  assert.equal(me.body.id, first.body.user.id);
+});
+
+test("an account created with Google cannot be opened with a password", async () => {
+  await googleLogin(googleToken({ sub: "google-2", email: "nopassword@gmail.com" }));
+  const res = await request("POST", "/auth/login", { body: { email: "nopassword@gmail.com", password: "anything" } });
+  assert.equal(res.status, 401);
+});
+
+test("untrusted Google tokens are rejected", async () => {
+  const otherKeys = crypto.generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  const claims = { sub: "google-bad", email: "bad@gmail.com" };
+  const tokens = {
+    "for another app": googleToken(claims, { audience: "someone-else" }),
+    expired: googleToken(claims, { expiresIn: "-2h" }),
+    "signed by someone else": googleToken(claims, { key: otherKeys.privateKey }),
+    "unverified email": googleToken({ ...claims, email_verified: false }),
+    garbage: "not-a-token",
+    missing: undefined,
+    "not a string": { $ne: null },
+  };
+  for (const [name, token] of Object.entries(tokens)) {
+    assert.equal((await googleLogin(token)).status, 400, name);
+  }
+});
+
+test("a password account is only joined to Google by its signed-in owner", async () => {
+  const me = (await user.call("GET", "/auth/me")).body;
+  assert.equal(me.google_connected, false);
+  const credential = googleToken({ sub: "google-3", email: me.email });
+  assert.equal((await googleLogin(credential)).status, 409);
+
+  assert.equal((await request("POST", "/auth/google/connect", { body: { credential } })).status, 401);
+  const connected = await user.call("POST", "/auth/google/connect", { credential });
+  assert.equal(connected.status, 200);
+  assert.equal(connected.body.google_connected, true);
+
+  const login = await googleLogin(credential);
+  assert.equal(login.status, 200);
+  assert.equal(login.body.user.id, me.id);
+});
+
+test("a Google account cannot be connected to two users", async () => {
+  const credential = googleToken({ sub: "google-4", email: "shared@gmail.com" });
+  assert.equal((await user.call("POST", "/auth/google/connect", { credential })).status, 200);
+  const other = await newUser();
+  assert.equal((await other.call("POST", "/auth/google/connect", { credential })).status, 409);
+});
+
+test("Google sign-in is off when no client ID is set", async () => {
+  delete process.env.GOOGLE_CLIENT_ID;
+  try {
+    assert.equal((await googleLogin(googleToken())).status, 503);
+  } finally {
+    process.env.GOOGLE_CLIENT_ID = "test-client-id";
+  }
 });

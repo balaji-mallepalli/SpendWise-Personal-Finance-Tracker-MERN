@@ -21,6 +21,7 @@ const authMiddleware = async (req, res, next) => {
       email: user.email,
       name: user.name,
       created_at: user.created_at,
+      google_connected: Boolean(user.google_id),
     };
 
     next();

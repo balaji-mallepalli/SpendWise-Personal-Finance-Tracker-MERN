@@ -3,9 +3,10 @@ import Navbar from '../components/Navbar';
 import { getCategories, createCategory, deleteCategory } from '../services/categoryService';
 import { useAuth } from '../context/AuthContext';
 import AlertBanner from '../components/AlertBanner';
+import GoogleSignIn from '../components/GoogleSignIn';
 
 export default function Settings() {
-  const { user } = useAuth();
+  const { user, connectGoogle } = useAuth();
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   
@@ -13,6 +14,7 @@ export default function Settings() {
   const [icon, setIcon] = useState('📁');
   const [color, setColor] = useState('#6366f1');
   const [error, setError] = useState('');
+  const [googleError, setGoogleError] = useState('');
 
   const fetchCategories = async () => {
     setLoading(true);
@@ -29,6 +31,15 @@ export default function Settings() {
   useEffect(() => {
     fetchCategories();
   }, []);
+
+  const handleConnectGoogle = async (credential) => {
+    setGoogleError('');
+    try {
+      await connectGoogle(credential);
+    } catch (err) {
+      setGoogleError(err.response?.data?.detail || 'Failed to connect Google');
+    }
+  };
 
   const handleCreateCategory = async (e) => {
     e.preventDefault();
@@ -81,6 +92,14 @@ export default function Settings() {
                 Joined: {new Date(user?.created_at).toLocaleDateString()}
               </p>
             </div>
+          </div>
+          <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.75rem' }}>
+            {googleError && <AlertBanner message={googleError} type="danger" />}
+            {user?.google_connected ? (
+              <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Google account connected</p>
+            ) : (
+              <GoogleSignIn text="continue_with" hint="Connect Google to sign in without your password." onCredential={handleConnectGoogle} onError={setGoogleError} />
+            )}
           </div>
         </div>
 

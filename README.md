@@ -217,6 +217,14 @@ npm run dev
 
 > App available at `http://localhost:5173`
 
+### 4️⃣ Google sign-in (optional)
+
+1. In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create an OAuth client of type **Web application**.
+2. Under **Authorized JavaScript origins**, add `http://localhost`, `http://localhost:5173` and your live site's address.
+3. Set the client ID as `GOOGLE_CLIENT_ID` in `backend/.env` and `VITE_GOOGLE_CLIENT_ID` in `frontend/.env`.
+
+No client secret is needed. Without a client ID, the Google button is hidden.
+
 ---
 
 ## 🧪 Testing
@@ -248,6 +256,8 @@ cd frontend && npm run test
 |:------:|:---------|:------------|
 | `POST` | `/auth/register` | Create a new user account |
 | `POST` | `/auth/login` | Authenticate & receive JWT |
+| `POST` | `/auth/google` | Sign in or sign up with Google |
+| `POST` | `/auth/google/connect` | Connect Google to the current account |
 | `GET` | `/auth/me` | Get current user profile |
 | `GET` | `/transactions/` | List all transactions |
 | `POST` | `/transactions/` | Create a new transaction |
