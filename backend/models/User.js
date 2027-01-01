@@ -12,4 +12,17 @@ const userSchema = new mongoose.Schema(
   { collection: "users" }
 );
 
+userSchema.statics.normalizeEmail = (email) => String(email).trim().toLowerCase();
+
+// Some older accounts were saved with capitals or stray spaces in the email, so fall back
+// to a looser match when there is no exact one.
+userSchema.statics.findByEmail = async function (email) {
+  const normalized = this.normalizeEmail(email);
+  const exact = await this.findOne({ email: normalized });
+  if (exact) return exact;
+
+  const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return this.findOne({ email: new RegExp(`^\\s*${escaped}\\s*$`, "i") });
+};
+
 module.exports = mongoose.model("User", userSchema);

@@ -10,6 +10,7 @@ const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 const mongoose = require("mongoose");
 const app = require("../server");
+const User = require("../models/User");
 
 const TEST_MONGODB_URL = process.env.TEST_MONGODB_URL || "mongodb://127.0.0.1:27017";
 
@@ -98,6 +99,31 @@ beforeEach(async () => {
 
 test("requests without a token are rejected", async () => {
   assert.equal((await request("GET", "/accounts/")).status, 401);
+});
+
+test("older accounts with capitals or spaces in the email can still sign in", async () => {
+  const register = (email) =>
+    request("POST", "/auth/register", { body: { name: "Old User", email, password: "password123" } });
+  const login = (email) => request("POST", "/auth/login", { body: { email, password: "password123" } });
+
+  const created = await register("old.user@example.com");
+  assert.equal(created.status, 201);
+  // Write past the schema, which would lowercase the email
+  await User.collection.updateOne(
+    { email: "old.user@example.com" },
+    { $set: { email: " Old.User@Example.com " } }
+  );
+
+  for (const email of ["old.user@example.com", "Old.User@Example.com", " OLD.USER@example.com "]) {
+    const res = await login(email);
+    assert.equal(res.status, 200, email);
+    assert.equal(res.body.user.id, created.body.user.id);
+  }
+  assert.equal((await login("oldXuser@example.com")).status, 401);
+  assert.equal((await register("old.user@example.com")).status, 400);
+
+  const google = await googleLogin(googleToken({ sub: "google-old", email: "old.user@example.com" }));
+  assert.equal(google.status, 409);
 });
 
 // ── Transactions and balances ───────────────────────────

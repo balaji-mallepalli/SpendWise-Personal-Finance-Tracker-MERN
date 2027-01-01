@@ -52,7 +52,7 @@ exports.register = async (req, res) => {
       return res.status(400).json({ detail: "Password must be at least 6 characters" });
     }
 
-    const existing = await User.findOne({ email: email.toLowerCase() });
+    const existing = await User.findByEmail(email);
     if (existing) {
       return res.status(400).json({ detail: "Email already registered" });
     }
@@ -61,7 +61,7 @@ exports.register = async (req, res) => {
     const password_hash = await bcrypt.hash(password.slice(0, 72), salt);
 
     const user = await User.create({
-      email: email.toLowerCase(),
+      email: User.normalizeEmail(email),
       password_hash,
       name,
       created_at: new Date(),
@@ -87,7 +87,7 @@ exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findByEmail(email);
     // Accounts created with Google have no password to check
     if (!user || !user.password_hash) {
       return res.status(401).json({ detail: "Invalid email or password" });
@@ -127,7 +127,7 @@ exports.googleLogin = async (req, res) => {
     if (isNew) {
       // Registration doesn't verify emails, so a password account with this email may not
       // belong to the same person. Its owner has to connect Google from Settings instead.
-      if (await User.exists({ email: profile.email })) {
+      if (await User.findByEmail(profile.email)) {
         return res.status(409).json({
           detail: "You already have an account with this email. Sign in with your password, then connect Google in Settings.",
         });
